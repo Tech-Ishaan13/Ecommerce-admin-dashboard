@@ -1,5 +1,7 @@
 import { v2 as cloudinary } from 'cloudinary'
 import { ImageMetadata, UploadResult, OptimizedImages } from '@/types'
+import { promises as fs } from 'fs'
+import path from 'path'
 
 // Configure Cloudinary
 cloudinary.config({
@@ -21,10 +23,23 @@ export class ImageService {
         console.warn('Cloudinary not configured, using fallback')
         
         // Return a mock result for development
-        const mockResult: UploadResult = {
-          imageId: `mock_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
-          url: `https://via.placeholder.com/600x600/cccccc/666666?text=${encodeURIComponent(metadata.filename)}`,
-          thumbnailUrl: `https://via.placeholder.com/300x300/cccccc/666666?text=${encodeURIComponent(metadata.filename)}`,
+                console.warn('Cloudinary not configured, saving image to public/uploads (dev fallback)')
+
+        this.validateFile(file, metadata)
+
+        const ext = this.getFileExtension(metadata.filename).toLowerCase()
+        const imageId = `local_${Date.now()}_${Math.random().toString(36).slice(2, 11)}`
+        const storedName = `${imageId}.${ext}`
+        const uploadDir = path.join(process.cwd(), 'public', 'uploads')
+
+        await fs.mkdir(uploadDir, { recursive: true })
+        await fs.writeFile(path.join(uploadDir, storedName), await this.fileToBuffer(file))
+
+        const localUrl = `/uploads/${storedName}`
+        return {
+          imageId,
+          url: localUrl,
+          thumbnailUrl: localUrl,
           metadata: {
             filename: metadata.filename,
             size: metadata.size,
@@ -32,8 +47,6 @@ export class ImageService {
           }
         }
         
-        console.log('Using mock image result:', mockResult)
-        return mockResult
       }
 
       // Validate file
@@ -54,13 +67,8 @@ export class ImageService {
           {
             folder: this.UPLOAD_FOLDER,
             resource_type: 'image',
-            format: 'auto', // Auto-optimize format
-            quality: 'auto:good', // Auto-optimize quality
-            fetch_format: 'auto', // Auto-select best format for browser
             transformation: [
               { width: 1200, height: 1200, crop: 'limit' }, // Limit max size
-              { quality: 'auto:good' },
-              { fetch_format: 'auto' }
             ],
             eager: [
               { width: 300, height: 300, crop: 'fill', gravity: 'center' }, // Thumbnail
