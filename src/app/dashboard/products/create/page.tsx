@@ -14,9 +14,39 @@ export default function CreateProductPage() {
 
   const handleSubmit = async (data: ProductFormData) => {
     setIsLoading(true)
-    
+
     try {
       // Prepare product data for API (JSON format, not FormData)
+      // 1) Upload each selected image and collect its URL
+      const files: File[] = data.step3.images || []
+      const altTexts: string[] = data.step3.altTexts || []
+      const primaryIndex = data.step3.primaryImageIndex ?? 0
+      const uploadedImages: { url: string; altText: string; isPrimary: boolean }[] = []
+
+      for (let i = 0; i < files.length; i++) {
+        const formData = new FormData()
+        formData.append('file', files[i])
+        formData.append('filename', files[i].name)
+
+        const uploadRes = await fetch('/api/images/upload', {
+          method: 'POST',
+          credentials: 'include',
+          body: formData,
+        })
+        const uploadJson = await uploadRes.json()
+
+        if (!uploadJson.success) {
+          throw new Error(uploadJson.error || `Failed to upload ${files[i].name}`)
+        }
+
+        uploadedImages.push({
+          url: uploadJson.data.url,
+          altText: altTexts[i] || '',
+          isPrimary: i === primaryIndex,
+        })
+      }
+
+      // 2) Prepare product data for API (JSON), including the uploaded image URLs
       const productData = {
         name: data.step1.name,
         category: data.step1.category,
@@ -28,12 +58,9 @@ export default function CreateProductPage() {
         costPrice: data.step4.costPrice,
         stock: data.step4.stock,
         lowStockThreshold: data.step4.lowStockThreshold,
-        // For now, we'll skip image upload and just create the product
-        // Images can be added later via a separate endpoint
-        images: [],
-        primaryImageIndex: 0
+        images: uploadedImages,
       }
-      
+
       // Submit to API
       const response = await fetch('/api/products', {
         method: 'POST',
@@ -43,16 +70,16 @@ export default function CreateProductPage() {
         },
         body: JSON.stringify(productData)
       })
-      
+
       const result = await response.json()
-      
+
       if (!result.success) {
         throw new Error(result.error?.message || 'Failed to create product')
       }
-      
+
       // Show success message
       alert('Product created successfully!')
-      
+
       // Redirect to products page on success
       router.push('/dashboard/products')
     } catch (error) {
@@ -82,7 +109,7 @@ export default function CreateProductPage() {
       </div>
 
       {/* Form */}
-      <MultiStepProductForm 
+      <MultiStepProductForm
         onSubmit={handleSubmit}
         isLoading={isLoading}
       />
