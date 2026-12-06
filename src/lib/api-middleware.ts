@@ -399,6 +399,14 @@ export const productValidationSchemas = {
     lowStockThreshold: z.number().int().min(0).default(10),
     specifications: z.record(z.string().max(500)).optional(),
     tags: z.array(z.string().max(50)).max(20).optional(),
+    images: z.array(z.object({
+      url: z.string().max(2048).refine(
+        (u) => u.startsWith('/uploads/') || u.startsWith('https://'),
+        'Image URL must be an https URL or a /uploads/ path'
+      ),
+      altText: z.string().max(255).default(''),
+      isPrimary: z.boolean().default(false),
+    })).max(10).optional(),
   }),
   
   update: z.object({
